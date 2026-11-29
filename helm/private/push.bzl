@@ -31,7 +31,7 @@ def _helm_push_impl(ctx):
     helm_rloc = _rlocationpath(ctx, ctx.file._helm)
     tgz_rloc = _rlocationpath(ctx, ctx.file.chart)
 
-    script = _RUNFILES_PREAMBLE + """\
+    script = "#!/usr/bin/env bash\n" + _RUNFILES_PREAMBLE + """\
 HELM="$(rlocation {helm})"
 TGZ="$(rlocation {tgz})"
 echo "helm push $TGZ -> oci://{repo}" >&2
