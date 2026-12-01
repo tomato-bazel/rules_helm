@@ -1,0 +1,84 @@
+name: Helm CI
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: helm-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  ARTIFACTS: |
+    examples/smoke/lint.lint.ok
+    examples/smoke/push.sh
+    examples/smoke/smoke.tgz
+    examples/smoke/smoke_rendered.yaml
+  TOMATO_REGISTRY: https://registry.tbzl.dev
+  BAZEL_REGISTRY: https://bcr.bazel.build
+
+jobs:
+  roma:
+    name: Roma
+    if: github.ref == 'refs/heads/main'
+    runs-on: boston-linux-x64-roma-ci
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        id: source
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Mint Roma release-read token
+        id: roma_read
+        uses: actions/create-github-app-token@fee1f7d63c2ff003460e3d139729b119787bc349
+        with:
+          app-id: ${{ secrets.FASTVERK_APP_ID }}
+          private-key: ${{ secrets.FASTVERK_APP_PRIVATE_KEY }}
+          owner: tomato-bazel
+          repositories: roma
+          permission-contents: read
+      - name: Prepare isolated Roma environment
+        id: environment
+        shell: bash
+        run: |
+          set -euo pipefail
+          scratch=$(mktemp -d "$RUNNER_TEMP/helm-roma.XXXXXX")
+          mkdir "$scratch/home" "$scratch/bin"
+          ln -s "$(command -v gh)" "$scratch/bin/gh"
+          isolated_path="$scratch/bin:/usr/bin:/bin"
+          if PATH="$isolated_path" command -v bazel || PATH="$isolated_path" command -v bazelisk; then
+            echo "::error::Bazel must be absent from the Roma PATH."
+            exit 1
+          fi
+          printf 'home=%s\npath=%s\n' "$scratch/home" "$isolated_path" >> "$GITHUB_OUTPUT"
+      - name: Build and test with published Roma
+        id: qualification
+        uses: tomato-bazel/setup-tbzl/roma@d4198ff8b1317fa5d1f86e5b2bbe9d2d51d139ab
+        env:
+          HOME: ${{ steps.environment.outputs.home }}
+          PATH: ${{ steps.environment.outputs.path }}
+        with:
+          version: v0.1.0-alpha.4
+          source: 2762ac4ccdffc9b9662a9b34afc92912874e0025
+          sha256: 34f5303bb65e19a06579f9d29842d399a93a7c680e5688c71bf6c1ccec5dfbc1
+          release-token: ${{ steps.roma_read.outputs.token }}
+          resolve-native-modules: 'true'
+          registries: |
+            ${{ env.TOMATO_REGISTRY }}
+            ${{ env.BAZEL_REGISTRY }}
+          build-args: "//examples/smoke/..."
+          test-args: "//examples/smoke:smoke_rendered_stable"
+      - name: Verify Helm example artifacts
+        shell: bash
+        run: |
+          set -euo pipefail
+          while IFS= read -r artifact; do
+            [[ -n "$artifact" ]] || continue
+            test -f "roma-out/bin/$artifact"
+            sha256sum "roma-out/bin/$artifact"
+          done <<< "$ARTIFACTS"
