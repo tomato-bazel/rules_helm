@@ -92,6 +92,9 @@ jobs:
             [[ -n "$path" ]] || continue
             if [[ "$SOURCE_CHECKOUT" == success && -f "roma-out/bin/$path" ]]; then
               (cd roma-out/bin && sha256sum -- "$path") >> "$evidence/artifacts.sha256"
+              if [[ "$path" == examples/smoke/smoke.tgz ]]; then
+                cp -- "roma-out/bin/$path" "$evidence/smoke.tgz"
+              fi
             else
               printf '%s\n' "$path" >> "$evidence/missing.txt"
             fi
@@ -177,6 +180,9 @@ jobs:
             [[ -n "$path" ]] || continue
             if [[ "$SOURCE_CHECKOUT" == success && -f "bazel-bin/$path" ]]; then
               (cd bazel-bin && sha256sum -- "$path") >> "$evidence/artifacts.sha256"
+              if [[ "$path" == examples/smoke/smoke.tgz ]]; then
+                cp -- "bazel-bin/$path" "$evidence/smoke.tgz"
+              fi
             else
               printf '%s\n' "$path" >> "$evidence/missing.txt"
             fi
