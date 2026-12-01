@@ -6,30 +6,47 @@ def _helm_chart_impl(ctx):
     helm = ctx.file._helm
     out = ctx.actions.declare_file(ctx.label.name + ".tgz")
 
-    ver_flag = ('--version "%s"' % ctx.attr.version) if ctx.attr.version else ""
-    app_flag = ('--app-version "%s"' % ctx.attr.app_version) if ctx.attr.app_version else ""
+    inputs = depset([chart_yaml] + ctx.files.srcs)
+    args = ctx.actions.args()
+    args.add_all([helm.path, chart_dir, out.path, ctx.attr.version, ctx.attr.app_version])
+    args.add_all(inputs)
 
-    # helm wants writable HOME/cache dirs even for offline `package`; point them
-    # at a scratch dir inside the sandbox. `package` of a leaf chart is fully
-    # offline (charts with subchart deps must vendor charts/ first).
+    # Helm records chart input mtimes in the tar headers. Copy the declared
+    # files before setting a fixed timestamp, since sandbox inputs can be symlinks.
     command = """\
 set -euo pipefail
-export HOME="$PWD/.helmhome"
+helm="$1" chart_dir="$2" out="$3" version="$4" app_version="$5"
+shift 5
+scratch="$(mktemp -d)"
+trap 'rm -rf "$scratch"' EXIT
+export HOME="$scratch/home"
 export HELM_CACHE_HOME="$HOME/cache" HELM_CONFIG_HOME="$HOME/config" HELM_DATA_HOME="$HOME/data"
-mkdir -p "$HELM_CACHE_HOME" "$HELM_CONFIG_HOME" "$HELM_DATA_HOME"
-DEST="$(mktemp -d)"
-{helm} package {chart_dir} --destination "$DEST" {ver} {app} >/dev/null
-cp "$DEST"/*.tgz {out}
-""".format(
-        helm = helm.path,
-        chart_dir = chart_dir,
-        ver = ver_flag,
-        app = app_flag,
-        out = out.path,
-    )
+stage="$scratch/chart"
+dest="$scratch/out"
+mkdir -p "$HELM_CACHE_HOME" "$HELM_CONFIG_HOME" "$HELM_DATA_HOME" "$stage" "$dest"
+for src in "$@"; do
+    if [[ "$chart_dir" == "." || -z "$chart_dir" ]]; then
+        relative="${src#./}"
+    elif [[ "$src" == "$chart_dir/"* ]]; then
+        relative="${src#"$chart_dir/"}"
+    else
+        continue
+    fi
+    target="$stage/$relative"
+    mkdir -p "$(dirname "$target")"
+    cp -RL "$src" "$target"
+done
+TZ=UTC0 find "$stage" -type f -exec touch -t 200001010000 {} +
+flags=()
+if [[ -n "$version" ]]; then flags+=(--version "$version"); fi
+if [[ -n "$app_version" ]]; then flags+=(--app-version "$app_version"); fi
+"$helm" package "$stage" --destination "$dest" "${flags[@]}" >/dev/null
+cp "$dest"/*.tgz "$out"
+"""
 
     ctx.actions.run_shell(
-        inputs = [chart_yaml] + ctx.files.srcs,
+        inputs = inputs,
+        arguments = [args],
         outputs = [out],
         tools = [helm],
         command = command,
