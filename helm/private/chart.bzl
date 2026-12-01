@@ -1,5 +1,8 @@
 """`helm_chart` — package a chart directory into a versioned `.tgz` (build action)."""
 
+def _shell_quote(value):
+    return "'" + value.replace("'", "'\"'\"'") + "'"
+
 def _helm_chart_impl(ctx):
     chart_yaml = ctx.file.chart_yaml
     chart_dir = chart_yaml.dirname
@@ -7,13 +10,13 @@ def _helm_chart_impl(ctx):
     out = ctx.actions.declare_file(ctx.label.name + ".tgz")
 
     inputs = depset([chart_yaml] + ctx.files.srcs)
-    args = ctx.actions.args()
-    args.add_all([helm.path, chart_dir, out.path, ctx.attr.version, ctx.attr.app_version])
-    args.add_all(inputs)
+    args = [helm.path, chart_dir, out.path, ctx.attr.version, ctx.attr.app_version]
+    args.extend([file.path for file in inputs.to_list()])
 
     # Helm records chart input mtimes in the tar headers. Copy the declared
     # files before setting a fixed timestamp, since sandbox inputs can be symlinks.
-    command = """\
+    # Set the shell arguments explicitly so both builders bind the same positions.
+    command = "set -- " + " ".join([_shell_quote(arg) for arg in args]) + "\n" + """\
 set -euo pipefail
 helm="$1" chart_dir="$2" out="$3" version="$4" app_version="$5"
 shift 5
@@ -46,7 +49,6 @@ cp "$dest"/*.tgz "$out"
 
     ctx.actions.run_shell(
         inputs = inputs,
-        arguments = [args],
         outputs = [out],
         tools = [helm],
         command = command,
