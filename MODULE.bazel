@@ -28,4 +28,4 @@ use_repo(helm, "helm")
 bazel_dep(name = "rules_shell", version = "0.6.1", dev_dependency = True)
 
 # README.md and docs/ are generated.
-bazel_dep(name = "rules_readme", version = "0.0.5", dev_dependency = True)
+bazel_dep(name = "rules_readme", version = "0.0.6", dev_dependency = True)
