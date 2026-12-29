@@ -1,3 +1,4 @@
+<!-- Generated from //docs:README.md.tmpl. Edit that file, then: bazel run //docs:module_readme.write -->
 # rules_helm
 
 Chart-as-a-module: build, lint, and publish Helm charts in Bazel — the Helm
@@ -42,10 +43,17 @@ with `http_file` + sha256 so the render is a pure function of committed inputs.
 
 ## Use
 
-`MODULE.bazel`:
+Add the registry to `.bazelrc`. Bazel asks registries in order, so keep it first:
 
-```python
-bazel_dep(name = "rules_helm", version = "0.1.0")
+```
+common --registry=https://registry.tbzl.dev/
+common --registry=https://bcr.bazel.build/
+```
+
+Then in `MODULE.bazel`:
+
+```starlark
+bazel_dep(name = "rules_helm", version = "0.2.0")
 ```
 
 `BUILD.bazel` next to a chart:
