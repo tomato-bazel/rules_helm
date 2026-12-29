@@ -3,6 +3,7 @@ name: Helm CI
 on:
   push:
     branches: [main]
+  pull_request:
   workflow_dispatch:
 
 permissions:
@@ -22,6 +23,9 @@ env:
   BAZEL_REGISTRY: https://bcr.bazel.build
 
 jobs:
+  rules:
+    uses: tomato-bazel/setup-tbzl/.github/workflows/rules-ci.yml@v1
+
   roma:
     name: Roma
     if: github.ref == 'refs/heads/main'
@@ -82,3 +86,14 @@ jobs:
             test -f "roma-out/bin/$artifact"
             sha256sum "roma-out/bin/$artifact"
           done <<< "$ARTIFACTS"
+
+  gate:
+    name: rules gate
+    if: always()
+    needs: [rules, roma]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: tomato-bazel/setup-tbzl/gate@v1
+        with:
+          needs: ${{ toJSON(needs) }}
+          may-skip: roma

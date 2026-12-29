@@ -9,16 +9,16 @@ _SRCS = [
 
 helm_chart(
     name = "smoke",
-    chart_yaml = "chart/Chart.yaml",
     srcs = _SRCS,
-    version = "0.1.0",
     app_version = "0.0.0",
+    chart_yaml = "chart/Chart.yaml",
+    version = "0.1.0",
 )
 
 helm_lint(
     name = "lint",
-    chart_yaml = "chart/Chart.yaml",
     srcs = _SRCS,
+    chart_yaml = "chart/Chart.yaml",
 )
 
 helm_push(
@@ -47,4 +47,3 @@ diff_test(
     file1 = "expected_smoke_rendered.yaml",
     file2 = ":smoke_rendered",
 )
-
